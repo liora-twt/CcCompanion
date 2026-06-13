@@ -5167,10 +5167,14 @@ struct ChatBubble: View {
     @State private var isDownloadingPreview: Bool = false
     // Phase 设置大砍 (item B) — observe favorite cache so bookmark icon flips state on tap
     @ObservedObject private var favoritedCache = FavoritedTurnsCache.shared
+    // 2026-06-13 澈 — thinking 折叠气泡: 默认折叠两行, 点按展开/收起
+    @State private var isThinkingExpanded: Bool = false
 
     var body: some View {
         Group {
-            if message.role == "task" {
+            if message.role == "thinking" {
+                thinkingRow
+            } else if message.role == "task" {
                 // 右侧轻量 pill — rail 上有小 dot 节点 不再居中撑满
                 HStack(spacing: 6) {
                     Image(systemName: iconForTaskText(message.text))
@@ -5194,6 +5198,47 @@ struct ChatBubble: View {
         .onChange(of: quickLookURL) { _, newURL in
             onPreviewActiveChanged?(newURL != nil)
         }
+    }
+
+    // 2026-06-13 澈 — thinking 专属折叠气泡 (对齐 tg 的 expandable blockquote 体验):
+    // AI 侧、淡色、小一号字; 折叠时 lineLimit(2), 点按展开全文, 再点收起。
+    private var thinkingRow: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text("💭")
+                        .font(.ccSerifAdaptive(size: 12))
+                    Text("思考")
+                        .font(.ccSerifAdaptive(size: 11, weight: .medium))
+                        .foregroundStyle(Color.ccTextDim)
+                    Image(systemName: isThinkingExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.ccTextDim)
+                }
+                Text(renderMarkdown(thinkingBodyText))
+                    .font(.ccSerifAdaptive(size: 13))
+                    .foregroundStyle(Color.ccTextDim)
+                    .lineLimit(isThinkingExpanded ? nil : 2)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.ccCard.opacity(0.4))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                withAnimation(.easeInOut(duration: 0.18)) { isThinkingExpanded.toggle() }
+            }
+            Spacer(minLength: 40)
+        }
+    }
+
+    // server 端已带 "💭 " 前缀 (老记录兼容), 气泡自己有图标, 去重
+    private var thinkingBodyText: String {
+        var t = message.text
+        if t.hasPrefix("💭") {
+            t = String(t.dropFirst()).trimmingCharacters(in: .whitespaces)
+        }
+        return t
     }
 
     private var chatRow: some View {
